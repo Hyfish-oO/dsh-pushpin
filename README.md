@@ -23,7 +23,8 @@ DSH does not expose the Electron `BrowserWindow` to plugins, so no plugin-side `
 
 - `GET /dsh-pin/api/state` reads the current state without changing it.
 - `POST /dsh-pin/api/toggle` flips it; an optional JSON body may name `"on"`, `"off"` or `"toggle"` as `action`.
-- Requests whose `Origin` does not match the DSH web server's origin (when that origin is known) are rejected with `403`.
+- Both routes go through DSH's own access check, `ctx.connection.requestRejection`, which validates `Host` and `Origin` and requires the browser credential the DSH page holds. A request from any other page open in the same browser is answered with `401` or `403`.
+- On hosts that predate that service the plugin falls back to rejecting requests whose `Origin` does not match the DSH web server's origin (when that origin is known).
 
 **Windows** — `scripts/pin-server.ps1` keeps one `powershell.exe` alive:
 
@@ -161,7 +162,7 @@ MIT. The pushpin glyph is [Lucide](https://lucide.dev)'s `pin` icon, used under 
 
 DSH 不把 Electron 的窗口对象开放给插件，插件里没有 `setAlwaysOnTop` 可用。这里的做法是直接问操作系统，每个平台一个小后端，改完都回读一遍，按钮只能显示窗口管理器认可的状态：
 
-- Host 半边（`index.js`）在 DSH 的 web 服务上注册两条路由：`GET /dsh-pin/api/state` 只读状态，`POST /dsh-pin/api/toggle` 切换状态。来源与 DSH web 服务不一致的请求返回 403。
+- Host 半边（`index.js`）在 DSH 的 web 服务上注册两条路由：`GET /dsh-pin/api/state` 只读状态，`POST /dsh-pin/api/toggle` 切换状态。两条都先过 DSH 自己的访问检查 `ctx.connection.requestRejection`，它校验 `Host` 与 `Origin`，还要求带上 DSH 页面的浏览器凭据，浏览器里别的网页打过来会被回 401 或 403。老版本 DSH 没有这个服务时，退回原来的同源检查。
 - **Windows**：`scripts/pin-server.ps1` 保持一个常驻 `powershell.exe`，启动时声明一次 `user32.dll` 的 `SetWindowPos`、`GetWindowLong` 和 `GetForegroundWindow`，之后按行接收 `get` / `toggle` / `on` / `off` / `quit`，每次回一行 JSON。优先钉当前在前台的那个 DSH 窗口，没有前台窗口就取第一个进程名或标题带 `DeepSeek Harness` 的。请求串行处理，单次超过 6 秒算超时，进程杀掉、下次重起；闲置超时后整个释放。
 - **Linux**：`scripts/pin-linux.sh` 在 `wmctrl -l` 里找窗口，用 `xprop` 读 `_NET_WM_STATE_ABOVE`，用 `wmctrl -b add,above` / `remove,above` 改。工具缺了报 `missing-tool`。
 - **macOS**：`scripts/pin-macos.sh` 通过 `yabai -m query --windows` 找窗口、读 layer，用 `yabai -m window <id> --layer above` / `normal` 改。没装 yabai 就报 `missing-tool`。

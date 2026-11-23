@@ -399,7 +399,29 @@ export function apply(ctx) {
     ...(typeof detail === 'string' ? { detail } : {}),
   })
 
+  // Connection's gate is stricter than an Origin comparison: it validates Host and
+  // Origin and requires the DSH browser credential, so a page open in the user's
+  // browser cannot drive these routes. Delegate to it when the host provides it, and
+  // fall back to the same-origin check only on hosts that predate that service.
   const guard = (request, response) => {
+    const connection = ctx.get('connection')
+    if (connection && typeof connection.requestRejection === 'function') {
+      let rejection
+      try {
+        rejection = connection.requestRejection({ headers: request.headers })
+      } catch {
+        rejection = 403
+      }
+      if (rejection !== undefined) {
+        sendJson(response, rejection, {
+          ok: false,
+          error: rejection === 401 ? 'unauthenticated' : 'untrusted-request',
+          message: rejection === 401 ? '请求没有通过 DSH 的身份验证' : '请求来源不受信任',
+        })
+        return false
+      }
+      return true
+    }
     if (refusedOrigin(request, ctx.get('webServer')?.getOrigin?.())) {
       sendJson(response, 403, { ok: false, error: 'untrusted-origin', message: '请求来源不受信任' })
       return false

@@ -2,6 +2,12 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] — 2026-11-23
+
+### Security
+
+- Both HTTP routes now go through `ctx.connection.requestRejection`, DSH's own access check, before they touch the backend. Without it any page open in the user's browser could have called them. Hosts that predate that service keep the previous same-origin check.
+
 ## [0.1.0] — 2026-11-19
 
 First release.
